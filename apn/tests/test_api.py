@@ -20,9 +20,11 @@ class APITests(unittest.TestCase):
   self.assertEqual(response.status_code,200);self.assertTrue(response.json()["intact"])
  def test_ask_threshold_and_decision_routes(self):
   self.assertEqual(self.client.post("/api/ask",headers=self.auth,json={"question":"why did the case open?"}).status_code,200)
-  aisle=self.client.post("/api/ask",headers=self.auth,json={"question":"How many customers were in aisle one?"}).json()
+  aisle=self.client.post("/api/ask",headers=self.auth,json={"question":"How many customers were in the grocery area?"}).json()
   self.assertEqual(aisle["facts"]["camera_id"],"CAM-02");self.assertIn("Tracking Agent",aisle["agents"])
-  fixed={"question":"How many customers were in aisle one?","camera_id":"CAM-02","at_s":10,"window_s":10}
+  unsupported=self.client.post("/api/ask",headers=self.auth,json={"question":"How many customers were in aisle 847?"}).json()
+  self.assertEqual(unsupported["status"],"unsupported_scope");self.assertEqual(unsupported["facts"]["observations"],0);self.assertIn("no count was invented",unsupported["boundary"])
+  fixed={"question":"How many customers were in the grocery area?","camera_id":"CAM-02","at_s":10,"window_s":10}
   first=self.client.post("/api/ask",headers=self.auth,json=fixed).json();second=self.client.post("/api/ask",headers=self.auth,json=fixed).json()
   self.assertEqual(first,second);self.assertTrue(first["evidence_window"]["locked"]);self.assertTrue(first["query_id"].startswith("APN-"))
   admin={**self.auth,"X-APN-Role":"Administrator"}

@@ -1,5 +1,5 @@
 from __future__ import annotations
-import hashlib,json,os,secrets,threading,time
+import hashlib,json,os,re,secrets,threading,time
 from pathlib import Path
 from typing import Any
 from fastapi import Depends,FastAPI,Header,HTTPException,WebSocket,WebSocketDisconnect,Query
@@ -60,9 +60,12 @@ def scenario():
 def analytics():return BusinessAnalytics(observations())
 def system_lab():return SystemLab(observations(),scenario(),load_json(OUTPUT/"summary.json",{}))
 def _media_snapshot():
- if not MEDIA_SOURCE.is_dir():return ()
+ try:
+  if not MEDIA_SOURCE.is_dir():return ()
+ except OSError:return ()
  suffixes={".mp4",".mov",".m4v",".avi",".mkv"}
- return tuple(sorted((p.name,p.stat().st_size,p.stat().st_mtime_ns)for p in MEDIA_SOURCE.iterdir()if p.is_file()and not p.name.startswith((".","._"))and p.suffix.lower()in suffixes))
+ try:return tuple(sorted((p.name,p.stat().st_size,p.stat().st_mtime_ns)for p in MEDIA_SOURCE.iterdir()if p.is_file()and not p.name.startswith((".","._"))and p.suffix.lower()in suffixes))
+ except (PermissionError,OSError):return ()
 
 def media_catalog():
  global MEDIA_LAST_SCAN,MEDIA_SNAPSHOT
@@ -78,7 +81,8 @@ def media_catalog():
     if known!=present:sync_supermarket_media(MEDIA_SOURCE,ROOT)
   finally:MEDIA_LOCK.release()
  catalog=load_json(MEDIA_CATALOG,{"clips":[],"reels":[],"discovered_files":0,"assigned_files":0,"unassigned_files":0})
- connected=MEDIA_SOURCE.is_dir()
+ try:connected=MEDIA_SOURCE.is_dir() and os.access(MEDIA_SOURCE,os.R_OK)
+ except OSError:connected=False
  return {**catalog,"source_connected":connected,"clips":[{**clip,"available":connected and Path(clip.get("source_path","")).is_file()}for clip in catalog.get("clips",[])]}
 
 
@@ -235,7 +239,20 @@ class AskRequest(BaseModel):
 @app.post("/api/ask")
 def ask(body:AskRequest,role=Depends(role_guard("view_cases"))):
  data=scenario();question=" ".join(body.question.lower().split());rows=observations();case_item=data["cases"][0] if data["cases"] else None
- camera=body.camera_id or ("CAM-02" if any(word in question for word in ("aisle","aisle one","main aisle")) else "CAM-04" if any(word in question for word in ("checkout","queue","bottleneck")) else None)
+ numbered_aisle=re.search(r"\baisle\s*(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b",question)
+ if numbered_aisle:
+  requested=numbered_aisle.group(1)
+  answer=(f"APN cannot answer for Aisle {requested} because this store configuration does not contain a calibrated Aisle {requested} zone. "
+          "The available measurable scopes are Entrance & Produce, Grocery Aisles as one combined camera area, Promotions & Assistance, and Checkout.")
+  query_basis=json.dumps({"question":question,"unsupported_scope":f"aisle:{requested}"},sort_keys=True)
+  return {"status":"unsupported_scope","answer":answer,"query_id":f"APN-{hashlib.sha256(query_basis.encode()).hexdigest()[:10].upper()}",
+          "facts":{"camera_id":None,"local_tracks":0,"observations":0,"peak_occupancy":0,"risk":"unknown"},
+          "insights":[],"recommendation":"Select a configured camera area, or calibrate a numbered aisle before requesting aisle-specific analysis.",
+          "agents":["Scope Validator","Evidence Agent"],"trace":[],"generated":False,
+          "evidence_window":{"camera_id":None,"start_s":None,"end_s":None,"window_s":body.window_s,"locked":True},
+          "supported_scopes":[item.name for item in CONFIG.cameras],
+          "boundary":"APN abstained because the requested physical scope is not configured; no count was invented."}
+ camera=body.camera_id or ("CAM-02" if any(word in question for word in ("aisle","grocery","shelf","main aisle")) else "CAM-04" if any(word in question for word in ("checkout","queue","bottleneck")) else None)
  selected=[row for row in rows if not camera or row["camera_id"]==camera]
  if body.at_s is not None:selected=[row for row in selected if max(0,body.at_s-body.window_s)<=row["ts_source"]<=body.at_s]
  tracks:dict[str,list[dict]]={}
@@ -254,7 +271,7 @@ def ask(body:AskRequest,role=Depends(role_guard("view_cases"))):
   else:stable+=1
  agents=["Camera Agent"]
  if any(word in question for word in ("how many","count","customer","people")):agents+=["Tracking Agent","Identity Agent"]
- if any(word in question for word in ("aisle","movement","flow")):agents+=["Movement Agent"]
+ if any(word in question for word in ("aisle","grocery","shelf","movement","flow")):agents+=["Movement Agent"]
  if any(word in question for word in ("queue","checkout","bottleneck","wait")):agents+=["Queue Agent"]
  agents+=["Business Agent","Evidence Agent"]
  if camera:
@@ -270,7 +287,7 @@ def ask(body:AskRequest,role=Depends(role_guard("view_cases"))):
  window_end=body.at_s;window_start=max(0,body.at_s-body.window_s) if body.at_s is not None else None
  query_basis=json.dumps({"question":question,"camera_id":camera,"window_start_s":window_start,"window_end_s":window_end,"window_s":body.window_s},sort_keys=True)
  query_id=f"APN-{hashlib.sha256(query_basis.encode()).hexdigest()[:10].upper()}"
- return {"answer":answer,"query_id":query_id,"facts":{"camera_id":camera,"local_tracks":unique,"observations":len(selected),"peak_occupancy":peak,"median_track_s":median_span,
+ return {"status":"answered","answer":answer,"query_id":query_id,"facts":{"camera_id":camera,"local_tracks":unique,"observations":len(selected),"peak_occupancy":peak,"median_track_s":median_span,
           "longest_track_s":longest_span,"rightward":right,"leftward":left,"stable":stable,"risk":risk,"case":case_item["case_id"] if case_item else None},
          "insights":insights,"recommendation":recommendation,
          "agents":agents,"trace":case_item["trace"] if case_item else [],"generated":False,"evidence_window":{"camera_id":camera,"start_s":window_start,"end_s":window_end,"window_s":body.window_s,"locked":True},"boundary":"Local tracks may split or repeat across cameras; no biometric identification is used."}

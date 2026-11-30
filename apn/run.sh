@@ -10,17 +10,24 @@ if ! "$PYTHON" -c 'import cv2,pydantic,ultralytics,fastapi,uvicorn' >/dev/null 2
   "$PYTHON" -m pip install -r requirements.txt
 fi
 
-echo "[APN] validating core"
-"$PYTHON" -m unittest discover -s tests -v
-
-echo "[APN] discovering supermarket footage and assembling camera reels"
 EXTERNAL_MEDIA="${APN_MEDIA_SOURCE:-/Volumes/One Touch/SURVELLIANCE /SUPERMARKET FINAL}"
 if [[ ! -d "$EXTERNAL_MEDIA" ]]; then
   echo "[APN] supermarket surveillance source is unavailable: $EXTERNAL_MEDIA" >&2
   echo "[APN] connect the authorised drive or set APN_MEDIA_SOURCE to a valid directory" >&2
   exit 2
 fi
+if ! ls -1 "$EXTERNAL_MEDIA" >/dev/null 2>&1; then
+  echo "[APN] macOS has blocked Terminal from reading the surveillance drive." >&2
+  echo "[APN] Open System Settings → Privacy & Security → Files and Folders → Terminal." >&2
+  echo "[APN] Enable Removable Volumes, then close Terminal, reopen it, and run ./run.sh again." >&2
+  exit 3
+fi
 export APN_MEDIA_SOURCE="$EXTERNAL_MEDIA"
+
+echo "[APN] validating core"
+"$PYTHON" -m unittest discover -s tests -v
+
+echo "[APN] discovering supermarket footage and assembling camera reels"
 PREVIOUS_MEDIA=""
 if [[ -f output/phase2_yolo/media_fingerprint.txt ]]; then
   PREVIOUS_MEDIA="$(tr -d '\n' < output/phase2_yolo/media_fingerprint.txt)"
