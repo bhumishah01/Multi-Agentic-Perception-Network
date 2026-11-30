@@ -153,8 +153,11 @@ Current capabilities include:
 - exit prediction and adjacency-aware candidate generation;
 - handoff negotiation and identity-component recomputation;
 - movement, queue, safety, business and evidence specialists;
-- master orchestration based on question intent;
+- privacy-aware evidence bundles with best-frame thumbnails, source clips, paths and message provenance;
+- deterministic master orchestration with specialist routing and duplicate suppression;
+- urgency decisions that combine severity, confidence and repeated persistence;
 - competing hypotheses and alternative explanations;
+- explicit corroborating-agent and disagreement records;
 - evidence verifier and human-review states;
 - persistent operator accept/reject decisions.
 

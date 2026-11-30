@@ -43,6 +43,11 @@ class SpecialistsAndCasesTests(unittest.TestCase):
         rows=[{"camera_id":"CAM-01","local_track_id":"T-1","store_ts":1,"ts_source":1,"crop_ref":"c.jpg","foot_px":[1,2],"quality":{"blur":10,"occlusion_est":0}}]
         bundle=EvidenceAgent(rows).bundle(["CAM-01:T-1"],0,2)
         self.assertEqual(bundle["observation_count"],1)
+        self.assertEqual(bundle["thumbnails"]["CAM-01"],"c.jpg")
+        private=EvidenceAgent(rows).bundle(["CAM-01:T-1"],0,2,message_ids=["MSG-1"],allow_crops=False)
+        self.assertEqual(private["privacy"],"metadata_only")
+        self.assertEqual(private["crops"]["CAM-01"],[])
+        self.assertEqual(private["message_ids"],["MSG-1"])
 
 
 if __name__ == "__main__": unittest.main()

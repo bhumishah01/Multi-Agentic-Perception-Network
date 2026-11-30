@@ -44,3 +44,7 @@ class Case(BaseModel):
     human_decisions: list[dict]
     trace: list[str]
     narrative: str
+    orchestration_decision: str = "keep_monitoring"
+    corroborating_agents: list[str] = []
+    disagreements: list[str] = []
+    occurrence_count: int = 1
