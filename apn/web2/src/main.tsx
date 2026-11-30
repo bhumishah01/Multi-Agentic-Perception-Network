@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 import "./software.css";
+import "./architecture.css";
 const TOKEN = "apn-local-demo";
 const headers = {
   Authorization: `Bearer ${TOKEN}`,
@@ -1393,7 +1394,7 @@ function ArchitectureBlueprint() {
 
       <g className="bpNode source" filter="url(#soft)"><path d="M70 137l35-18 35 18v50l-35 18-35-18z"/><text x="105" y="153">CAMERA</text><text x="105" y="170">RTSP / CLIPS</text></g>
       <path className="bpFlow" d="M145 162H205" markerEnd="url(#arrowBlue)" />
-      <g className="bpNode process" filter="url(#soft)"><rect x="210" y="120" width="145" height="85" rx="12"/><text x="282" y="151">DISCOVER</text><text x="282" y="170">fingerprint · sync</text><text x="282" y="187">camera topology</text></g>
+      <g className="bpNode process" filter="url(#soft)"><rect x="210" y="120" width="145" height="85" rx="12"/><text x="282" y="151">REGISTER</text><text x="282" y="170">source · clock sync</text><text x="282" y="187">camera topology</text></g>
       <path className="bpFlow" d="M355 162H405" markerEnd="url(#arrowBlue)" />
       <g className="bpNode process" filter="url(#soft)"><rect x="410" y="120" width="150" height="85" rx="12"/><text x="485" y="151">PERCEIVE</text><text x="485" y="170">YOLO · ByteTrack</text><text x="485" y="187">zones · movement</text></g>
       <path className="bpFlow" d="M560 162H610" markerEnd="url(#arrowBlue)" />
@@ -1427,6 +1428,61 @@ function ArchitectureBlueprint() {
       <text className="bpSecurityLabel" x="1135" y="325" transform="rotate(90 1135 325)">SECURITY LAYER · RBAC · MASKING · SIGNED MESSAGES · HEALTH · AUDIT</text>
       <text className="bpLegend" x="72" y="243">Solid line = data flow</text><text className="bpLegend" x="245" y="243">Amber line = agent message / feedback</text><text className="bpLegend" x="520" y="243">Diamond = evidence decision</text><text className="bpLegend" x="750" y="243">Cylinder = governed store</text>
     </svg>
+  </div>;
+}
+
+type BlueprintView = "context" | "containers" | "runtime" | "deployment";
+
+function ProfessionalBlueprint() {
+  const [view,setView]=useState<BlueprintView>("context");
+  const views: Array<{id:BlueprintView;code:string;title:string;subtitle:string}> = [
+    {id:"context",code:"C1",title:"System context",subtitle:"People, systems and responsibility"},
+    {id:"containers",code:"C2/C3",title:"Container architecture",subtitle:"Services, agents, stores and flows"},
+    {id:"runtime",code:"D1",title:"Runtime investigation",subtitle:"One question, end to end"},
+    {id:"deployment",code:"D2",title:"Deployment & trust",subtitle:"Nodes, boundaries and controls"},
+  ];
+  return <div className="professionalBlueprint">
+    <div className="blueprintViewTabs" role="tablist" aria-label="Architecture views">
+      {views.map(item=><button key={item.id} className={view===item.id?"active":""} onClick={()=>setView(item.id)} role="tab" aria-selected={view===item.id}><i>{item.code}</i><span><b>{item.title}</b><small>{item.subtitle}</small></span></button>)}
+    </div>
+    <div className="blueprintSheetHead"><div><span>ARCHITECTURE BASELINE · APN-SUPERMARKET-01</span><h3>{views.find(item=>item.id===view)?.title}</h3></div><dl><div><dt>Revision</dt><dd>1.0</dd></div><div><dt>Scope</dt><dd>Store 01</dd></div><div><dt>Status</dt><dd>As implemented</dd></div></dl></div>
+
+    {view==="context"&&<div className="contextBlueprint" aria-label="APN C4 system context diagram">
+      <section className="externalActors leftActors"><article><i>PERSON</i><b>Store manager</b><p>Asks operational questions, reviews evidence and authorises actions.</p></article><article><i>PERSON</i><b>Operations team</b><p>Receives assignments and records completion.</p></article></section>
+      <div className="contextConnections"><span>Questions · decisions</span><b>→</b><span>Alerts · evidence</span></div>
+      <article className="systemOfInterest"><small>SOFTWARE SYSTEM · SCOPE BOUNDARY</small><h4>Agentic Perception Network</h4><p>Converts privacy-protected supermarket camera footage into evidence-bound operational findings, human-approved actions and measured outcomes.</p><div><span>Observe</span><span>Investigate</span><span>Explain</span><span>Verify</span></div></article>
+      <div className="contextConnections reverse"><span>Video + timestamps</span><b>↔</b><span>Aggregated outcomes</span></div>
+      <section className="externalActors rightActors"><article><i>EXTERNAL SYSTEM</i><b>Store camera network</b><p>Provides configured video sources from four operating areas.</p></article><article><i>FUTURE INTEGRATION</i><b>POS / workforce system</b><p>Would validate conversion, revenue and staff execution; not currently connected.</p></article></section>
+      <aside><b>System responsibility</b><p>APN may recommend and explain. It cannot identify a person, fabricate an unsupported zone, or perform a physical action without a human decision.</p></aside>
+    </div>}
+
+    {view==="containers"&&<><ArchitectureBlueprint/><div className="blueprintDataContract"><b>Primary contracts</b><span>Video frame</span><em>→</em><span>Observation event</span><em>→</em><span>Agent finding</span><em>→</em><span>Evidence bundle</span><em>→</em><span>Decision record</span><em>→</em><span>Outcome record</span></div></>}
+
+    {view==="runtime"&&<div className="runtimeBlueprint" aria-label="APN runtime sequence diagram">
+      <div className="sequenceActors"><b>Manager UI</b><b>API gateway</b><b>Orchestrator</b><b>Specialist agents</b><b>Evidence service</b><b>Audit ledger</b></div>
+      <ol>
+        <li style={{gridColumn:"1 / 3"}}><i>01</i><b>Submit question + camera + locked time window</b><span>POST /api/ask</span></li>
+        <li style={{gridColumn:"2 / 4"}}><i>02</i><b>Validate requested physical scope</b><span>Configured zone?</span></li>
+        <li className="decisionPath" style={{gridColumn:"3 / 7"}}><i>02A</i><b>Unsupported → abstain, return zero evidence, write audit event</b><span>No invented answer</span></li>
+        <li style={{gridColumn:"3 / 5"}}><i>03</i><b>Compile investigation plan and delegate</b><span>Typed agent tasks</span></li>
+        <li style={{gridColumn:"4 / 6"}}><i>04</i><b>Measure tracks, dwell, movement and queue</b><span>Observation IDs retained</span></li>
+        <li style={{gridColumn:"5 / 7"}}><i>05</i><b>Challenge claims against evidence and alternatives</b><span>Supported / ambiguous / rejected</span></li>
+        <li style={{gridColumn:"3 / 6"}}><i>06</i><b>Reconcile conflicts and construct bounded answer</b><span>Facts + inference + limitations</span></li>
+        <li style={{gridColumn:"1 / 7"}}><i>07</i><b>Return answer, source window, agent trace and recommendation</b><span>Deterministic query ID</span></li>
+        <li className="humanPath" style={{gridColumn:"1 / 7"}}><i>08</i><b>Manager approves, dismisses or assigns → outcome is measured later</b><span>Human control + feedback loop</span></li>
+      </ol>
+      <footer><span className="solidKey">Solid</span> synchronous request <span className="dashKey">Dashed</span> evidence/feedback <span className="redKey">Red</span> safe refusal path</footer>
+    </div>}
+
+    {view==="deployment"&&<div className="deploymentBlueprint" aria-label="APN deployment and trust boundaries">
+      <section className="deployZone edgeZone"><header><i>TRUST ZONE A</i><b>Store edge</b><span>Data minimisation boundary</span></header><div><article><b>Camera sources</b><small>CAM-01…CAM-04<br/>video + timestamps</small></article><article><b>Perception worker</b><small>YOLO · tracking<br/>face masking · zones</small></article><article className="storeNode"><b>Local evidence store</b><small>clips · observations<br/>retention controlled</small></article></div></section>
+      <div className="deployLink"><b>HTTPS / JSON events</b><span>Masked evidence only →</span></div>
+      <section className="deployZone appZone"><header><i>TRUST ZONE B</i><b>APN application</b><span>Authenticated service boundary</span></header><div><article><b>Web application</b><small>Manager workspace<br/>Technical workspace</small></article><article><b>FastAPI service</b><small>scope validation<br/>orchestration · reports</small></article><article><b>Agent runtime</b><small>specialists<br/>evidence arbitration</small></article><article className="storeNode"><b>Governed ledgers</b><small>findings · decisions<br/>audit · outcomes</small></article></div></section>
+      <div className="deployLink"><b>Human-authorised action</b><span>Assignment / report →</span></div>
+      <section className="deployZone humanZone"><header><i>TRUST ZONE C</i><b>Human operations</b><span>Physical action boundary</span></header><div><article><b>Manager device</b><small>role-based session<br/>approve / dismiss</small></article><article><b>Store team</b><small>executes assignment<br/>records completion</small></article></div></section>
+      <aside className="controlMatrix"><b>Cross-cutting controls</b><span>Privacy masks before display</span><span>Anonymous camera-local IDs</span><span>Role-based access</span><span>Signed agent messages</span><span>Camera health monitoring</span><span>Immutable decision audit</span><span>Safe abstention</span><span>Human approval gate</span></aside>
+    </div>}
+    <div className="blueprintLegend"><b>Notation</b><span><i className="legendPerson"/> Person / external actor</span><span><i className="legendSystem"/> APN-owned system</span><span><i className="legendStore"/> Governed data store</span><span><i className="legendDecision"/> Validation / decision</span><span><i className="legendBoundary"/> Trust boundary</span></div>
   </div>;
 }
 
@@ -1615,7 +1671,7 @@ function OwnerDashboard({ onTechnical, onExit }: { onTechnical: () => void; onEx
             <article className={`ownerCard reportCard ${planningTool!=="reports"?"toolHidden":""}`}><header><div><small>12 · AUTOMATED OWNER REPORT</small><h2>Operational report centre</h2></div><span>{report ? "Prepared now" : "On demand"}</span></header><div className="reportPreview"><small>EXECUTIVE SUMMARY</small><p>The current footage produced a checkout-pressure review cue and measurable grocery-area dwell. Longer operating samples are required before calling either a recurring trend.</p><b>Next controlled test</b><p>Trial one additional checkout counter and one employee near the grocery area during a comparable window, then compare pressure and hesitation.</p>{report && <div className="reportLocation"><b>{report.report_id}</b><span>Stored locally at</span><code>{report.saved_to}</code></div>}</div><div className="reportActions"><button onClick={() => prepareReport()}>{report ? "Regenerate report" : "Generate operational report"}</button>{report && <button className="secondary" onClick={downloadReport}>Download report</button>}</div><p className="truthNote">Includes evidence, confidence and explicit data limitations.</p></article>
           </div>
         </>}
-        {blueprintOpen&&<div className="ownerModal" role="dialog" aria-label="APN system blueprint"><div className="modalCard blueprintModal"><header><div><small>APN · OPERATING ARCHITECTURE</small><h2>How camera evidence becomes a verified business outcome</h2><p>Every stage uses the same language: what enters, what the system does, and what comes out.</p></div><button onClick={()=>setBlueprintOpen(false)}>×</button></header><OperatingBlueprint/><footer><span className="blueprintNote">No automatic physical action. Every operational change crosses the human-decision stage.</span><button onClick={()=>setBlueprintOpen(false)}>Close blueprint</button><button onClick={onTechnical}>Inspect technical evidence</button></footer></div></div>}
+        {blueprintOpen&&<div className="ownerModal" role="dialog" aria-label="APN system blueprint"><div className="modalCard blueprintModal"><header><div><small>APN · PROFESSIONAL ARCHITECTURE BLUEPRINT</small><h2>System architecture, runtime and deployment</h2><p>Four coordinated views based on C4 architecture levels, runtime sequencing and explicit trust boundaries.</p></div><button onClick={()=>setBlueprintOpen(false)}>×</button></header><ProfessionalBlueprint/><footer><span className="blueprintNote">Architecture truth: unsupported physical scopes terminate at validation; operational changes require human approval.</span><button onClick={()=>setBlueprintOpen(false)}>Close blueprint</button><button onClick={onTechnical}>Inspect technical evidence</button></footer></div></div>}
         {evidence && <div className="ownerModal" role="dialog" aria-label="Evidence review"><div className="modalCard"><header><div><small>CAMERA EVIDENCE REVIEW</small><h2>{evidence.t}</h2></div><button onClick={() => setEvidence(null)}>×</button></header><div className="evidenceSource"><span><b>{evidence.camera}</b> source camera</span><span><b>{evidence.window}</b> evidence window</span><span><b>{evidence.n}</b> detected signals</span></div><section><small>OBSERVED BY THE CAMERA PIPELINE</small><p>{evidence.observed}</p></section><section><small>BUSINESS INTERPRETATION</small><p>{evidence.inference}</p></section><aside>Privacy-safe evidence uses anonymous local track IDs. No face identity is stored or claimed.</aside><footer><button onClick={() => setEvidence(null)}>Close</button><button onClick={onTechnical}>Open technical evidence workspace</button></footer></div></div>}
         <div className="toastStack" aria-live="polite">{toasts.map(toast=><article key={toast.id} className={toast.kind}><i/><div><small>{toast.kind === "media" ? "MEDIA UPDATE" : "LIVE CHANGE"}</small><b>{toast.title}</b><p>{toast.detail}</p></div><button aria-label="Dismiss notification" onClick={()=>setToasts(items=>items.filter(x=>x.id!==toast.id))}>×</button></article>)}</div>
         {weekendPlanOpen && <div className="ownerModal" role="dialog" aria-label="Weekend operating plan"><div className="modalCard weekendPlan"><header><div><small>WEEKEND OPERATING PLAN</small><h2>A practical plan your team can use</h2><p>Built from the projected weekend profile and current checkout review cue.</p></div><button onClick={() => setWeekendPlanOpen(false)}>×</button></header><div className="planSummary"><span><small>PLAN WINDOW</small><b>Saturday · 3:30–6:00 PM</b></span><span><small>PRIMARY RISK</small><b>Checkout and aisle congestion</b></span><span><small>OWNER</small><b>Shift manager</b></span></div><div className="planTimeline"><article><time>Before 3:30</time><div><b>Prepare capacity</b><p>Brief one flexible employee, confirm Counter 3 readiness and clear trolley obstructions.</p></div><span>Manager</span></article><article><time>3:45 PM</time><div><b>Open Counter 3 if queue threshold is reached</b><p>Trigger only when four or more visible tracks persist across the review window.</p></div><span>Checkout lead</span></article><article><time>4:00–5:15</time><div><b>Place assistance near Grocery</b><p>Respond to repeated hesitation while keeping the aisle route clear.</p></div><span>Floor lead</span></article><article><time>After 6:00</time><div><b>Close the learning loop</b><p>Compare queue pressure, assistance signals and congestion against the previous window.</p></div><span>APN report</span></article></div><aside><b>Success measures</b><span>Lower pressure frames</span><span>Shorter visible hesitation</span><span>No increase in blocked access</span></aside><footer><button onClick={() => setWeekendPlanOpen(false)}>Close</button><button onClick={() => {setSection("planning");setWeekendPlanOpen(false);}}>Review planning metrics</button></footer></div></div>}
