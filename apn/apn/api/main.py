@@ -1,5 +1,5 @@
 from __future__ import annotations
-import json,os,secrets,threading,time
+import hashlib,json,os,secrets,threading,time
 from pathlib import Path
 from typing import Any
 from fastapi import Depends,FastAPI,Header,HTTPException,WebSocket,WebSocketDisconnect,Query
@@ -234,7 +234,7 @@ class AskRequest(BaseModel):
  window_s:float=10.0
 @app.post("/api/ask")
 def ask(body:AskRequest,role=Depends(role_guard("view_cases"))):
- data=scenario();question=body.question.lower();rows=observations();case_item=data["cases"][0] if data["cases"] else None
+ data=scenario();question=" ".join(body.question.lower().split());rows=observations();case_item=data["cases"][0] if data["cases"] else None
  camera=body.camera_id or ("CAM-02" if any(word in question for word in ("aisle","aisle one","main aisle")) else "CAM-04" if any(word in question for word in ("checkout","queue","bottleneck")) else None)
  selected=[row for row in rows if not camera or row["camera_id"]==camera]
  if body.at_s is not None:selected=[row for row in selected if max(0,body.at_s-body.window_s)<=row["ts_source"]<=body.at_s]
@@ -267,10 +267,13 @@ def ask(body:AskRequest,role=Depends(role_guard("view_cases"))):
  if camera=="CAM-02":insights.append("Use repeated peak and dwell patterns to test aisle placement; this clip alone cannot establish product engagement or conversion.")
  if camera=="CAM-04":insights.append("A checkout peak above four tracks is a staffing-review cue, but service time needs longer footage.")
  recommendation="Review a longer synchronized sample before changing staffing or layout." if risk=="attention" else "Continue collecting footage; no intervention is justified by this short sample."
- return {"answer":answer,"facts":{"camera_id":camera,"local_tracks":unique,"observations":len(selected),"peak_occupancy":peak,"median_track_s":median_span,
+ window_end=body.at_s;window_start=max(0,body.at_s-body.window_s) if body.at_s is not None else None
+ query_basis=json.dumps({"question":question,"camera_id":camera,"window_start_s":window_start,"window_end_s":window_end,"window_s":body.window_s},sort_keys=True)
+ query_id=f"APN-{hashlib.sha256(query_basis.encode()).hexdigest()[:10].upper()}"
+ return {"answer":answer,"query_id":query_id,"facts":{"camera_id":camera,"local_tracks":unique,"observations":len(selected),"peak_occupancy":peak,"median_track_s":median_span,
           "longest_track_s":longest_span,"rightward":right,"leftward":left,"stable":stable,"risk":risk,"case":case_item["case_id"] if case_item else None},
          "insights":insights,"recommendation":recommendation,
-         "agents":agents,"trace":case_item["trace"] if case_item else [],"generated":False,"evidence_window":{"camera_id":camera,"end_s":body.at_s,"window_s":body.window_s},"boundary":"Local tracks may split or repeat across cameras; no biometric identification is used."}
+         "agents":agents,"trace":case_item["trace"] if case_item else [],"generated":False,"evidence_window":{"camera_id":camera,"start_s":window_start,"end_s":window_end,"window_s":body.window_s,"locked":True},"boundary":"Local tracks may split or repeat across cameras; no biometric identification is used."}
 
 @app.get("/api/live/window")
 def live_window(camera_id:str="CAM-02",at_s:float=10.0,window_s:float=10.0,role=Depends(role_guard("view_cases"))):

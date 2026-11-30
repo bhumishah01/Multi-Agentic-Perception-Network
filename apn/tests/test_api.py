@@ -22,6 +22,9 @@ class APITests(unittest.TestCase):
   self.assertEqual(self.client.post("/api/ask",headers=self.auth,json={"question":"why did the case open?"}).status_code,200)
   aisle=self.client.post("/api/ask",headers=self.auth,json={"question":"How many customers were in aisle one?"}).json()
   self.assertEqual(aisle["facts"]["camera_id"],"CAM-02");self.assertIn("Tracking Agent",aisle["agents"])
+  fixed={"question":"How many customers were in aisle one?","camera_id":"CAM-02","at_s":10,"window_s":10}
+  first=self.client.post("/api/ask",headers=self.auth,json=fixed).json();second=self.client.post("/api/ask",headers=self.auth,json=fixed).json()
+  self.assertEqual(first,second);self.assertTrue(first["evidence_window"]["locked"]);self.assertTrue(first["query_id"].startswith("APN-"))
   admin={**self.auth,"X-APN-Role":"Administrator"}
   self.assertTrue(self.client.patch("/api/thresholds",headers=admin,json={"values":{"queue":{"queue_len_alert":5}}}).json()["audited"])
   self.assertTrue(self.client.post("/api/handoffs/HO-001/decision",headers=self.auth,json={"decision":"reject"}).json()["recompute_required"])
