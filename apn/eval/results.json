@@ -13,7 +13,7 @@
     "ID_switches": null,
     "handoff_metrics": {
       "known_links": 2,
-      "predicted_positive_links": 3,
+      "predicted_positive_links": 2,
       "precision": 0.0,
       "recall": 0.0,
       "false_merge_rate": 1.0

@@ -1,0 +1,10 @@
+.git
+.venv
+node_modules
+web2/node_modules
+web2/dist
+output
+data/supermarket_final
+runtime.sqlite3
+*.pt
+__pycache__

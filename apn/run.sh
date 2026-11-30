@@ -15,12 +15,12 @@ echo "[APN] validating core"
 
 echo "[APN] discovering supermarket footage and assembling camera reels"
 EXTERNAL_MEDIA="${APN_MEDIA_SOURCE:-/Volumes/One Touch/SURVELLIANCE /SUPERMARKET FINAL}"
-if [[ -d "$EXTERNAL_MEDIA" ]]; then
-  export APN_MEDIA_SOURCE="$EXTERNAL_MEDIA"
-else
-  export APN_MEDIA_SOURCE="$(pwd)/data/realistic_store_v1/videos"
-  echo "[APN] external surveillance drive is unavailable — using the bundled validation pack"
+if [[ ! -d "$EXTERNAL_MEDIA" ]]; then
+  echo "[APN] supermarket surveillance source is unavailable: $EXTERNAL_MEDIA" >&2
+  echo "[APN] connect the authorised drive or set APN_MEDIA_SOURCE to a valid directory" >&2
+  exit 2
 fi
+export APN_MEDIA_SOURCE="$EXTERNAL_MEDIA"
 PREVIOUS_MEDIA=""
 if [[ -f output/phase2_yolo/media_fingerprint.txt ]]; then
   PREVIOUS_MEDIA="$(tr -d '\n' < output/phase2_yolo/media_fingerprint.txt)"
@@ -31,7 +31,7 @@ CURRENT_MEDIA="$(tr -d '\n' < data/supermarket_final/fingerprint.txt)"
 if [[ ! -f output/phase2_yolo/summary.json || "$PREVIOUS_MEDIA" != "$CURRENT_MEDIA" ]]; then
   echo "[APN] new footage found — running YOLO + ByteTrack"
   mkdir -p output/phase2_yolo
-  "$PYTHON" tools/run_perception.py --detector yolo --every 4 --output output/phase2_yolo
+  "$PYTHON" tools/run_perception.py --detector yolo --every 2 --confidence .22 --imgsz 1280 --tracker config/bytetrack_crowded.yaml --output output/phase2_yolo
   cp data/supermarket_final/fingerprint.txt output/phase2_yolo/media_fingerprint.txt
 fi
 

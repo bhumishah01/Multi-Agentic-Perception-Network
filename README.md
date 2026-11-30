@@ -44,6 +44,8 @@ APN is not only a detector and not only a dashboard. Its contribution is the com
 
 ## End-to-end operating flow
 
+The complete manager journey, technical data flow, evidence states, failure paths and storage map are documented in the [end-to-end system blueprint](apn/docs/END_TO_END_BLUEPRINT.md).
+
 ### 1. Discover and register footage
 
 APN scans the configured surveillance directory, ignores operating-system sidecars, fingerprints each video and maps it to a camera role. New or changed files trigger catalogue and reel updates.
@@ -110,6 +112,8 @@ Current capabilities include:
 - manager questions scoped to a selected camera and replay window;
 - cross-camera candidate ranking with explicit uncertainty;
 - operational recommendations, what-if simulations and reports;
+- persistent operational actions with owner, status, audit timestamp and outcome-verification state;
+- shift-readiness planning that connects projected pressure to staffing, checkout and safety preparation;
 - role-based access, health monitoring and a tamper-evident audit ledger;
 - light and dark manager and technical workspaces.
 
@@ -203,7 +207,7 @@ cd apn
 
 Then open [http://127.0.0.1:8766](http://127.0.0.1:8766).
 
-`run.sh` validates the backend, discovers footage, rebuilds changed camera reels, runs perception when the media fingerprint changes, builds the web application and starts the API. If the external drive is unavailable, APN starts from its cached camera-role reels and marks original source feeds unavailable.
+`run.sh` validates the backend, discovers footage, rebuilds changed camera reels, runs perception when the media fingerprint changes, builds the web application and starts the API. APN deliberately refuses to substitute unrelated fallback footage: connect the authorised drive or set `APN_MEDIA_SOURCE` to the approved surveillance directory.
 
 ## Surveillance layout
 

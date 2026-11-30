@@ -150,6 +150,33 @@ def decide_handoff(handoff_id:str,body:Decision,role=Depends(role_guard("decide"
  before=len(scenario()["entities"]);item=STORE.add("handoff",handoff_id,body.decision,body.note,role);after=len(scenario()["entities"])
  return {**item,"accepted":True,"recomputed":True,"recompute_required":True,"entities_before":before,"entities_after":after}
 
+class OperationalActionRequest(BaseModel):
+ action_id:str
+ status:str
+ owner:str
+ note:str=""
+
+@app.get("/api/operations/actions")
+def operational_actions(role=Depends(role_guard("view_cases"))):
+ rows=[row for row in STORE.all() if row["target"]=="operational_action"]
+ latest={}
+ for row in rows:
+  try:detail=json.loads(row["decision"]["note"])
+  except json.JSONDecodeError:detail={"note":row["decision"]["note"]}
+  latest[row["id"]]={"action_id":row["id"],"status":row["decision"]["decision"],
+                     "owner":detail.get("owner","Unassigned"),"note":detail.get("note",""),
+                     "updated_at":row["created_at"],"updated_by":row["role"]}
+ return list(latest.values())
+
+@app.post("/api/operations/actions")
+def update_operational_action(body:OperationalActionRequest,role=Depends(role_guard("decide"))):
+ if body.status not in {"open","assigned","in_progress","completed","verify"}:
+  raise HTTPException(400,"invalid operational action status")
+ row=STORE.add("operational_action",body.action_id,body.status,
+               json.dumps({"owner":body.owner,"note":body.note}),role)
+ return {"action_id":body.action_id,"status":body.status,"owner":body.owner,
+         "note":body.note,"updated_at":row["created_at"],"updated_by":role,"audited":True}
+
 @app.post("/api/agents/{agent_id}/{action}")
 def agent_action(agent_id:str,action:str,role=Depends(role_guard("manage_agents"))):
  if agent_id not in AGENT_STATES or action not in {"pause","isolate","resume"}:raise HTTPException(400,"invalid agent or action")

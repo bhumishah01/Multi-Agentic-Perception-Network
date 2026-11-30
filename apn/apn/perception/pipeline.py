@@ -12,6 +12,7 @@ import numpy as np
 
 from apn.config import APNConfig
 from apn.core import AsyncMessageBus, HashChainedLedger
+from apn.security import mask_person
 from .detector import HOGDetectorTracker, YOLOByteTrackDetector
 from .models import Observation, Quality
 from .reid import HSVEmbedding
@@ -20,23 +21,31 @@ from .zones import ZoneResolver
 
 class PerceptionPipeline:
     def __init__(self, config: APNConfig, root: Path, output: Path, detector: str = "yolo",
-                 every_n_frames: int = 2, model_name: str = "yolo11n.pt") -> None:
+                 every_n_frames: int = 2, model_name: str = "yolo11n.pt",
+                 confidence: float = .22, imgsz: int = 1280,
+                 tracker_config: str = "bytetrack.yaml") -> None:
         self.config = config
         self.root = root
         self.output = output
         self.detector_name = detector
         self.every_n_frames = every_n_frames
         self.model_name = model_name
+        self.confidence = confidence
+        self.imgsz = imgsz
+        self.tracker_config = tracker_config
 
     def _detector(self):
-        return HOGDetectorTracker() if self.detector_name == "hog" else YOLOByteTrackDetector(self.model_name)
+        return HOGDetectorTracker() if self.detector_name == "hog" else YOLOByteTrackDetector(
+            self.model_name, self.confidence, self.imgsz, self.tracker_config)
 
     @staticmethod
-    def render_overlay(frame: np.ndarray, observations: list[Observation]) -> np.ndarray:
+    def render_overlay(frame: np.ndarray, observations: list[Observation], privacy: bool = True) -> np.ndarray:
         """Render a diagnostic overlay without modifying the source video."""
         rendered = frame.copy()
         for observation in observations:
             x1, y1, x2, y2 = map(int, observation.bbox_px)
+            if privacy:
+                rendered = mask_person(rendered, observation.bbox_px, "masked")
             cv2.rectangle(rendered, (x1, y1), (x2, y2), (42, 210, 190), 2)
             cv2.circle(rendered, tuple(map(int, observation.foot_px)), 4, (0, 190, 255), -1)
             cv2.putText(rendered, f"{observation.local_track_id} | {observation.zone}",
@@ -152,6 +161,9 @@ class PerceptionPipeline:
             "elapsed_s": round(time.perf_counter() - started, 3), "cameras": camera_summaries,
             "media_fingerprint": catalog.get("fingerprint"),
             "source_clips": catalog.get("assigned_files", len(self.config.cameras)),
+            "settings": {"model": self.model_name, "confidence": self.confidence,
+                         "imgsz": self.imgsz, "every_n_frames": self.every_n_frames,
+                         "tracker_config": self.tracker_config, "privacy_preview": True},
             "limitations": [
                 "HSV is a baseline appearance descriptor, not biometric identification.",
                 "Floor coordinates, speed and heading remain null until Phase 3 calibration.",

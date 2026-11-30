@@ -20,11 +20,16 @@ def main() -> None:
     parser.add_argument("--detector", choices=("yolo", "hog"), default="yolo")
     parser.add_argument("--model", default="yolo11n.pt")
     parser.add_argument("--every", type=int, default=2)
+    parser.add_argument("--confidence", type=float, default=.22)
+    parser.add_argument("--imgsz", type=int, default=1280)
+    parser.add_argument("--tracker", default="config/bytetrack_crowded.yaml")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     output = args.output or Path("output") / f"phase2_{args.detector}"
     pipeline = PerceptionPipeline(load_config(args.config), Path.cwd(), output,
-                                  detector=args.detector, every_n_frames=args.every, model_name=args.model)
+                                  detector=args.detector, every_n_frames=args.every, model_name=args.model,
+                                  confidence=args.confidence, imgsz=args.imgsz,
+                                  tracker_config=args.tracker)
     print(json.dumps(run_pipeline(pipeline), indent=2))
 
 

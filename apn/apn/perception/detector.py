@@ -73,7 +73,8 @@ class HOGDetectorTracker:
 class YOLOByteTrackDetector:
     name = "yolo+bytetrack"
 
-    def __init__(self, model_name: str = "yolo11n.pt", confidence: float = .35, imgsz: int = 960) -> None:
+    def __init__(self, model_name: str = "yolo11n.pt", confidence: float = .22,
+                 imgsz: int = 1280, tracker_config: str = "bytetrack.yaml") -> None:
         try:
             from ultralytics import YOLO
         except ImportError as exc:
@@ -81,11 +82,12 @@ class YOLOByteTrackDetector:
         self.model = YOLO(model_name)
         self.confidence = confidence
         self.imgsz = imgsz
+        self.tracker_config = tracker_config
 
     def process(self, frame: np.ndarray) -> list[Detection]:
         result = self.model.track(
             frame, persist=True, classes=[0], conf=self.confidence, imgsz=self.imgsz,
-            tracker="bytetrack.yaml", verbose=False,
+            tracker=self.tracker_config, verbose=False,
         )[0]
         if result.boxes is None or result.boxes.id is None:
             return []

@@ -28,6 +28,8 @@ type Observation = {
   bbox_px: number[];
   confidence: number;
   zone?: string;
+  source_clip_id?: string;
+  source_clip_ts?: number;
 };
 type State = {
   timeline_label: string;
@@ -96,16 +98,21 @@ function Surveillance({
         ctx.drawImage(v, 0, 0, w, h);
         const t = v.currentTime;
         onTime(t);
-        const nearest = observations.reduce(
+        const clipObservations = sourceClip
+          ? observations.filter((row) => row.source_clip_id === sourceClip.clip_id)
+          : observations;
+        const observationTime = (row: Observation) =>
+          sourceClip ? (row.source_clip_ts ?? row.ts_source) : row.ts_source;
+        const nearest = clipObservations.reduce(
           (best, row) =>
-            Math.abs(row.ts_source - t) < Math.abs((best?.ts_source ?? 999) - t)
+            Math.abs(observationTime(row) - t) < Math.abs(best ? observationTime(best) - t : 999)
               ? row
               : best,
           undefined as Observation | undefined,
         );
         const active = nearest
-          ? observations.filter(
-              (row) => Math.abs(row.ts_source - nearest.ts_source) < 0.001,
+          ? clipObservations.filter(
+              (row) => Math.abs(observationTime(row) - observationTime(nearest)) < 0.001,
             )
           : [];
         for (const row of active) {
@@ -138,7 +145,7 @@ function Surveillance({
     };
     frame = requestAnimationFrame(paint);
     return () => cancelAnimationFrame(frame);
-  }, [observations, privacy, onTime]);
+  }, [observations, privacy, onTime, sourceClip]);
   return (
     <div className="surveillance">
       <video
@@ -1327,8 +1334,9 @@ const dayLabels = ["10a", "11a", "12p", "1p", "2p", "3p", "4p", "5p", "6p", "7p"
 
 function MiniLineChart() {
   const points = (values: number[]) => values.map((value, index) => `${index * 11.11},${100 - value}`).join(" ");
+  const weekday = new Intl.DateTimeFormat("en-IN", { weekday: "long" }).format(new Date());
   return <div className="ownerLineChart" aria-label="Hourly footfall compared with typical traffic">
-    <div className="chartLegend"><span><i className="todayDot" /> Today</span><span><i /> Typical Wednesday</span></div>
+    <div className="chartLegend"><span><i className="todayDot" /> Today</span><span><i /> Typical {weekday}</span></div>
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img">
       {[20, 40, 60, 80].map(y => <line key={y} x1="0" x2="100" y1={y} y2={y} />)}
       <polyline className="typicalLine" points={points(typicalTraffic)} />
@@ -1353,6 +1361,7 @@ function OwnerDashboard({ onTechnical, onExit }: { onTechnical: () => void; onEx
   const [selectedFunnel, setSelectedFunnel] = useState("Stopped");
   const [dismissedAlerts, setDismissedAlerts] = useState<string[]>([]);
   const [actionedAlerts, setActionedAlerts] = useState<string[]>([]);
+  const [operationalActions, setOperationalActions] = useState<Record<string,any>>({});
   const [ownerQuestion,setOwnerQuestion]=useState("How many customers were in aisle one?");
   const [ownerAnswer,setOwnerAnswer]=useState<AskResult|null>(null);
   const [ownerBusy,setOwnerBusy]=useState(false);
@@ -1362,13 +1371,15 @@ function OwnerDashboard({ onTechnical, onExit }: { onTechnical: () => void; onEx
   const [theme, setTheme] = useState<"light" | "dark">(() => localStorage.getItem("apn-owner-theme") === "dark" ? "dark" : "light");
   const [toasts, setToasts] = useState<{id:number;title:string;detail:string;kind:string}[]>([]);
   const mediaCount = useRef(0);
+  const currentDate = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long" }).format(new Date());
+  const greeting = new Date().getHours() < 12 ? "Good morning" : new Date().getHours() < 17 ? "Good afternoon" : "Good evening";
   const pushToast = (title:string, detail:string, kind:"alert"|"media"|"success"="alert") => {
     const id=Date.now()+Math.random(); setToasts(items=>[...items.slice(-2),{id,title,detail,kind}]);
     window.setTimeout(()=>setToasts(items=>items.filter(x=>x.id!==id)),6500);
   };
   useEffect(() => {
-    Promise.all([api("/api/business/profile/supermarket"), api("/api/state")])
-      .then(([p, s]) => { setProfile(p); setState(s); mediaCount.current=s.media?.discovered_files||0; window.setTimeout(()=>pushToast("Live change detected","Customer hesitation crossed the review threshold in Grocery Aisle 2."),900); });
+    Promise.all([api("/api/business/profile/supermarket"), api("/api/state"), api("/api/operations/actions")])
+      .then(([p, s, actions]) => { setProfile(p); setState(s); setOperationalActions(Object.fromEntries(actions.map((x:any)=>[x.action_id,x]))); mediaCount.current=s.media?.discovered_files||0; window.setTimeout(()=>pushToast("Live change detected","Customer hesitation crossed the review threshold in Grocery Aisle 2."),900); });
   }, []);
   useEffect(()=>{localStorage.setItem("apn-owner-theme",theme)},[theme]);
   useEffect(()=>{
@@ -1380,6 +1391,7 @@ function OwnerDashboard({ onTechnical, onExit }: { onTechnical: () => void; onEx
   useEffect(()=>{const timer=window.setInterval(()=>setLiveAt(value=>value>=30?2:value+1),1000);return()=>window.clearInterval(timer)},[]);
   useEffect(()=>{api(`/api/live/window?camera_id=${liveCamera}&at_s=${liveAt}&window_s=10`).then(setLiveMetrics).catch(()=>{})},[liveCamera,liveAt]);
   const askOwner=async()=>{if(!ownerQuestion.trim())return;setOwnerBusy(true);setOwnerAnswer(null);try{setOwnerAnswer(await api("/api/ask",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question:ownerQuestion,camera_id:liveCamera,at_s:liveAt,window_s:10})}))}finally{setOwnerBusy(false)}};
+  const updateAction=async(action_id:string,status:string,owner:string,note:string)=>{const saved=await api("/api/operations/actions",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action_id,status,owner,note})});setOperationalActions(current=>({...current,[action_id]:saved}));pushToast(status==="verify"?"Outcome review scheduled":"Operational action updated",`${owner} · ${status.replace("_"," ")}`,"success")};
   const maxTraffic = Math.max(...(profile?.comparison || []).map((x: any) => x.local_tracks), 1);
   const prepareReport = (openPlanning = false) => {
     setReportStatus("Preparing report from the current evidence ledger…");
@@ -1428,7 +1440,7 @@ function OwnerDashboard({ onTechnical, onExit }: { onTechnical: () => void; onEx
   return <main className={`ownerApp ownerV3 ${theme === "dark" ? "ownerDark" : "ownerLight"}`}>
     <header className="ownerTopbar">
       <div className="ownerBrand"><span>M</span><div><b>Meridian Operations</b><small>Store intelligence by APN</small></div></div>
-      <div className="ownerStore"><i /> Wednesday, 27 November <small>· Store 01</small></div>
+      <div className="ownerStore"><i /> {currentDate} <small>· Store 01</small></div>
       <div className="notificationControl"><button aria-label="Open operational notifications" className="notificationBell" onClick={() => setNotificationsOpen(!notificationsOpen)}>◉<span>{activeAlerts.length}</span></button>{notificationsOpen && <div className="notificationPanel"><header><div><small>OPERATIONAL NOTIFICATIONS</small><b>What needs attention</b></div><button onClick={() => setNotificationsOpen(false)}>×</button></header>{activeAlerts.length ? activeAlerts.map(alert => <article key={alert.id} className={alert.level}><i/><div><small>{alert.level === "now" ? "ACT NOW" : alert.level === "tomorrow" ? "PLAN AHEAD" : "REVIEW"}</small><b>{alert.title}</b><p>{alert.detail}</p><em>{alert.source}</em><div><button onClick={() => {setActionedAlerts([...actionedAlerts, alert.id]); if(alert.id === "surge"){setWeekendPlanOpen(true);setNotificationsOpen(false);}}}>{actionedAlerts.includes(alert.id) ? "Action assigned ✓" : alert.action}</button><button onClick={() => setDismissedAlerts([...dismissedAlerts, alert.id])}>Dismiss</button></div></div></article>) : <p className="allClear">All operational alerts reviewed.</p>}</div>}</div>
       <button className="themeToggle" aria-label={`Switch to ${theme === "light" ? "dark" : "light"} view`} onClick={()=>setTheme(theme === "light" ? "dark" : "light")}>{theme === "light" ? "◐ Dark" : "○ Light"}</button>
       <button className="technicalDoor" onClick={onTechnical}>Technical evidence ↗</button>
@@ -1436,11 +1448,20 @@ function OwnerDashboard({ onTechnical, onExit }: { onTechnical: () => void; onEx
     </header>
     <div className="ownerShell">
       <aside className="ownerSidebar">
-        <div><small>STORE MANAGER</small><b>Good afternoon, Bhumi</b><p>Three decisions need your attention</p></div>
+        <div><small>STORE MANAGER</small><b>{greeting}, Bhumi</b><p>{activeAlerts.length} decisions need your attention</p></div>
         <nav>{nav.map(item => <button key={item.id} className={section === item.id ? "active" : ""} onClick={() => setSection(item.id)}><span>{item.label}</span><small>{item.hint}</small></button>)}</nav>
         <div className="ownerTruth"><b>Today’s brief</b><span><i /> Current footage reviewed</span><span><i className="demo" /> Forecast clearly labelled</span><p>Commercial results remain pending until POS is connected.</p></div>
       </aside>
       <section className="ownerContent">
+        <div className="managerFlow" aria-label="Manager decision flow">
+          <span className={section === "overview" ? "active" : ""}><i>1</i><b>See today</b><small>Live signals</small></span>
+          <em>→</em>
+          <span className={section === "performance" || section === "journeys" ? "active" : ""}><i>2</i><b>Understand</b><small>Patterns & evidence</small></span>
+          <em>→</em>
+          <span className={section === "planning" ? "active" : ""}><i>3</i><b>Decide</b><small>Plan & assign</small></span>
+          <em>→</em>
+          <span><i>4</i><b>Measure</b><small>Report outcomes</small></span>
+        </div>
         {activeAlerts.some(x => x.level === "now") && <div className="liveAlert"><span><i/> LIVE RECOMMENDATION</span><div><b>Customer may need assistance in Grocery Aisle 2</b><p>Three extended dwell signals were detected without visible staff engagement.</p></div><button onClick={() => { setActionedAlerts([...actionedAlerts,"assist"]); setDismissedAlerts([...dismissedAlerts,"assist"]); }}>Dispatch staff</button><button className="alertEvidence" onClick={() => setEvidence(evidenceItems[0])}>Evidence</button></div>}
         <section className="ownerAsk"><header><div><small>ASK YOUR STORE · CURRENT EVIDENCE WINDOW</small><h2>Ask a question. Watch APN investigate.</h2></div><span><i/> {liveMetrics?.source||"Connecting to evidence ledger"}</span></header><div className="liveEvidenceBar"><label>Evidence zone<select value={liveCamera} onChange={e=>setLiveCamera(e.target.value)}>{state?.cameras?.map(camera=><option key={camera.id} value={camera.id}>{camera.id} · {camera.name}</option>)}</select></label><span><small>REPLAY TIME</small><b>{liveAt}s</b></span><span><small>OBSERVATIONS · LAST 10S</small><b>{liveMetrics?.observations??"—"}</b></span><span><small>VISIBLE TRACKS</small><b>{liveMetrics?.local_tracks??"—"}</b></span><span><small>PEAK OCCUPANCY</small><b>{liveMetrics?.peak_occupancy??"—"}</b></span></div><form onSubmit={e=>{e.preventDefault();askOwner()}}><input aria-label="Ask your store" value={ownerQuestion} onChange={e=>setOwnerQuestion(e.target.value)} placeholder="Ask about an aisle, count, queue, movement or bottleneck…"/><button disabled={ownerBusy}>{ownerBusy?"Agents investigating…":"Ask APN →"}</button></form>{ownerAnswer&&<div className="ownerAnswer"><div><small>VERIFIED ANSWER · {ownerAnswer.facts.camera_id||"ALL ZONES"}</small><p>{ownerAnswer.answer}</p></div><aside><b>{ownerAnswer.agents.length} agents consulted</b><span>{ownerAnswer.agents.join(" → ")}</span><em>{ownerAnswer.boundary}</em></aside></div>}</section>
         <div className="decisionHorizon"><article className="now"><small>NOW</small><b>Support Grocery Aisle</b><p>Repeated hesitation is visible in the current replay.</p></article><article><small>NEXT SHIFT</small><b>Prepare checkout capacity</b><p>Use the queue trigger before opening another counter.</p></article><article><small>LEARN</small><b>Run one controlled placement test</b><p>Compare ease, congestion and abandonment—not assumptions.</p></article></div>
@@ -1448,12 +1469,12 @@ function OwnerDashboard({ onTechnical, onExit }: { onTechnical: () => void; onEx
           <header className="ownerPageHead"><div><small>01 · EXECUTIVE BRIEF · UPDATED JUST NOW</small><h1>Your store, in one decision-ready view</h1><p>The current replay supports a checkout-pressure review. Forecast panels below are clearly marked planning scenarios.</p></div><button onClick={() => prepareReport(true)}>Generate owner brief</button></header>
           {reportStatus && <div className="ownerNotice">{reportStatus}</div>}
           <div className="ownerKpis">
-            <article><small>OBSERVED LOCAL TRACKS</small><strong>{state?.summary?.local_tracks ?? "—"}</strong><span>Across {state?.media?.assigned_files || 0} source clips</span></article>
-            <article><small>INGESTION MODE</small><strong>Replay</strong><span>YOLO observations · batch stream</span></article>
+            <article><small>ANONYMOUS MOVEMENT TRACKS</small><strong>{state?.summary?.local_tracks ?? "—"}</strong><span>Camera-local; repeat visitors are not assumed</span></article>
+            <article><small>STORE AREAS REVIEWED</small><strong>{state?.cameras?.length ?? "—"}</strong><span>Entrance, grocery, assistance and checkout</span></article>
             <article><small>BUSIEST ZONE</small><strong>{[...(profile?.comparison || [])].sort((a:any,b:any)=>b.local_tracks-a.local_tracks)[0]?.label || "—"}</strong><span>Measured from current footage</span></article>
             <article><small>CHECKOUT PRESSURE</small><strong>{counters === 2 ? "Elevated" : "Controlled"}</strong><span>{counters} active counters</span></article>
           </div>
-          <article className="mediaInventory"><header><div><small>SURVEILLANCE LIBRARY</small><h2>{state?.media?.discovered_files || 0} source clips · {state?.cameras?.length || 0} camera roles</h2></div><span>Auto-scans local folder every 5 seconds</span></header><p>The source videos are grouped into operational camera roles so continuous aisle reels can be analysed. Adding a video to the connected folder updates this inventory automatically.</p><div>{(state?.media?.clips || []).map((clip:any)=><span key={clip.clip_id}><b>{clip.filename}</b><small>{clip.camera_id || "Awaiting assignment"}</small></span>)}</div></article>
+          <article className="businessCoverage"><div><small>EVIDENCE COVERAGE</small><b>All four operating areas reviewed</b><p>{state?.media?.assigned_files || 0} clips are available to the evidence team. Technical file names, detector settings and provenance stay in the Technical Evidence workspace.</p></div><button onClick={onTechnical}>Inspect evidence integrity ↗</button></article>
           <div className="ownerGrid overviewGrid">
             <article className="ownerCard trafficCard"><header><div><small>02 · RUSH FORECAST</small><h2>Traffic today</h2></div><span className="demoBadge">PROJECTED BASELINE</span></header><MiniLineChart /><footer><b>Forecast</b><span>92 visitors at 4 PM</span><p>Prepare one additional checkout counter by 3:45 PM.</p></footer></article>
             <article className="ownerCard actionCard"><header><div><small>DECISIONS THAT NEED ATTENTION</small><h2>Recommended now</h2></div><b>3</b></header>
@@ -1491,9 +1512,18 @@ function OwnerDashboard({ onTechnical, onExit }: { onTechnical: () => void; onEx
           <header className="ownerPageHead"><div><small>PLANNING & LEARNING</small><h1>Turn every shift into a better next shift</h1><p>Compare periods, deploy staff, run experiments and close the loop with a daily report.</p></div><button onClick={() => prepareReport()}>Prepare daily report</button></header>
           {reportStatus && <div className="ownerNotice">{reportStatus}</div>}
           <div className="ownerGrid planningGrid">
-            <article className="ownerCard deploymentCard"><header><div><small>08 · STAFF DEPLOYMENT</small><h2>Recommended coverage</h2></div><span className="demoBadge">PROJECTED COVERAGE</span></header>{[["Entrance & Produce",2,"Covered"],["Main Grocery",3,"+1 at 4 PM"],["Service Counter",1,"Stable"],["Checkout",3,"+1 at 3:45 PM"]].map(([zone,note,status]) => <section key={String(zone)}><div><b>{zone}</b><small>{status}</small></div><strong>{note}</strong><span>staff</span></section>)}</article>
-            <article className="ownerCard compareCard"><header><div><small>09 · COMPARATIVE ANALYTICS</small><h2>Weekday vs weekend</h2></div><span className="demoBadge">PROJECTED BASELINE</span></header>{[["Footfall",68,88],["Engagement",54,63],["Checkout pressure",42,76],["Assistance demand",36,58]].map(([label,weekday,weekend]) => <section key={String(label)}><b>{label}</b><div><i style={{width:`${weekday}%`}}/><span style={{width:`${weekend}%`}}/></div><small>Weekday {weekday} · Weekend {weekend}</small></section>)}<footer><span><i /> Weekday</span><span><i /> Weekend</span></footer></article>
-            <article className="ownerCard reportCard"><header><div><small>10 · AUTOMATED OWNER REPORT</small><h2>Operational report centre</h2></div><span>{report ? "Prepared now" : "On demand"}</span></header><div className="reportPreview"><small>EXECUTIVE SUMMARY</small><p>The current footage produced a checkout-pressure review cue and measurable grocery-aisle dwell. Longer operating samples are required before calling either a recurring trend.</p><b>Next controlled test</b><p>Trial one additional checkout counter and one employee near the grocery aisle during a comparable window, then compare pressure and hesitation.</p>{report && <div className="reportLocation"><b>{report.report_id}</b><span>Stored locally at</span><code>{report.saved_to}</code></div>}</div><div className="reportActions"><button onClick={() => prepareReport()}>{report ? "Regenerate report" : "Generate operational report"}</button>{report && <button className="secondary" onClick={downloadReport}>Download report</button>}</div><p className="truthNote">Includes evidence, confidence and explicit data limitations.</p></article>
+            <article className="ownerCard actionCentre"><header><div><small>08 · CLOSED-LOOP ACTION CENTRE</small><h2>From recommendation to verified outcome</h2></div><span>Audited locally</span></header>
+              {[
+                {id:"assist-grocery",title:"Support Grocery Aisle",owner:"Floor lead",sla:"5 min",evidence:"CAM-02 · dwell review"},
+                {id:"checkout-capacity",title:"Prepare Counter 3",owner:"Checkout lead",sla:"Before 3:45",evidence:"CAM-04 · pressure cue"},
+                {id:"aisle-safety",title:"Inspect blocked shelf access",owner:"Safety associate",sla:"Now",evidence:"CAM-02 · congestion window"},
+              ].map(task=>{const saved=operationalActions[task.id];const status=saved?.status||"open";return <section key={task.id}><div><small>{task.evidence}</small><b>{task.title}</b><p>{task.owner} · target {task.sla}</p></div><span className={`taskStatus ${status}`}>{status.replace("_"," ")}</span><div className="taskButtons">{status==="open"&&<button onClick={()=>updateAction(task.id,"assigned",task.owner,"Assigned from manager workspace")}>Assign</button>}{status==="assigned"&&<button onClick={()=>updateAction(task.id,"in_progress",task.owner,"Team acknowledged")}>Acknowledge</button>}{status==="in_progress"&&<button onClick={()=>updateAction(task.id,"verify",task.owner,"Await comparable evidence window")}>Request verification</button>}{status==="verify"&&<button disabled>Awaiting evidence</button>}</div></section>})}
+              <aside>No action is marked successful until a comparable post-action camera window or manager confirmation is available.</aside>
+            </article>
+            <article className="ownerCard readinessCard"><header><div><small>09 · SHIFT READINESS PLANNER</small><h2>Prepare before pressure builds</h2></div><span className="demoBadge">PLANNING SCENARIO</span></header><div className="readinessScore"><strong>74</strong><span><b>Readiness score</b><small>3 items need confirmation</small></span></div><section><b>Checkout capacity</b><span>Counter 3 readiness</span><em>Confirm</em></section><section><b>Grocery assistance</b><span>Flexible employee at peak</span><em>Plan</em></section><section><b>Aisle safety</b><span>Trolley and spill walk-through</span><em>Check</em></section><button onClick={()=>setWeekendPlanOpen(true)}>Open shift operating plan</button></article>
+            <article className="ownerCard deploymentCard"><header><div><small>10 · STAFF DEPLOYMENT</small><h2>Recommended coverage</h2></div><span className="demoBadge">PROJECTED COVERAGE</span></header>{[["Entrance & Produce",2,"Covered"],["Main Grocery",3,"+1 at 4 PM"],["Service Counter",1,"Stable"],["Checkout",3,"+1 at 3:45 PM"]].map(([zone,note,status]) => <section key={String(zone)}><div><b>{zone}</b><small>{status}</small></div><strong>{note}</strong><span>staff</span></section>)}</article>
+            <article className="ownerCard compareCard"><header><div><small>11 · COMPARATIVE ANALYTICS</small><h2>Weekday vs weekend</h2></div><span className="demoBadge">PROJECTED BASELINE</span></header>{[["Footfall",68,88],["Engagement",54,63],["Checkout pressure",42,76],["Assistance demand",36,58]].map(([label,weekday,weekend]) => <section key={String(label)}><b>{label}</b><div><i style={{width:`${weekday}%`}}/><span style={{width:`${weekend}%`}}/></div><small>Weekday {weekday} · Weekend {weekend}</small></section>)}<footer><span><i /> Weekday</span><span><i /> Weekend</span></footer></article>
+            <article className="ownerCard reportCard"><header><div><small>12 · AUTOMATED OWNER REPORT</small><h2>Operational report centre</h2></div><span>{report ? "Prepared now" : "On demand"}</span></header><div className="reportPreview"><small>EXECUTIVE SUMMARY</small><p>The current footage produced a checkout-pressure review cue and measurable grocery-aisle dwell. Longer operating samples are required before calling either a recurring trend.</p><b>Next controlled test</b><p>Trial one additional checkout counter and one employee near the grocery aisle during a comparable window, then compare pressure and hesitation.</p>{report && <div className="reportLocation"><b>{report.report_id}</b><span>Stored locally at</span><code>{report.saved_to}</code></div>}</div><div className="reportActions"><button onClick={() => prepareReport()}>{report ? "Regenerate report" : "Generate operational report"}</button>{report && <button className="secondary" onClick={downloadReport}>Download report</button>}</div><p className="truthNote">Includes evidence, confidence and explicit data limitations.</p></article>
           </div>
         </>}
         {evidence && <div className="ownerModal" role="dialog" aria-label="Evidence review"><div className="modalCard"><header><div><small>CAMERA EVIDENCE REVIEW</small><h2>{evidence.t}</h2></div><button onClick={() => setEvidence(null)}>×</button></header><div className="evidenceSource"><span><b>{evidence.camera}</b> source camera</span><span><b>{evidence.window}</b> evidence window</span><span><b>{evidence.n}</b> detected signals</span></div><section><small>OBSERVED BY THE CAMERA PIPELINE</small><p>{evidence.observed}</p></section><section><small>BUSINESS INTERPRETATION</small><p>{evidence.inference}</p></section><aside>Privacy-safe evidence uses anonymous local track IDs. No face identity is stored or claimed.</aside><footer><button onClick={() => setEvidence(null)}>Close</button><button onClick={onTechnical}>Open technical evidence workspace</button></footer></div></div>}

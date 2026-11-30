@@ -44,5 +44,11 @@ class APITests(unittest.TestCase):
   self.assertIn("executive_summary",report)
   showcase=self.client.get("/api/showcase",headers=self.auth).json();self.assertEqual(len(showcase["hypotheses"]),4)
   approval=self.client.post("/api/showcase/approve",headers=self.auth).json();self.assertFalse(approval["external_action_taken"])
+ def test_operational_actions_are_audited_and_recoverable(self):
+  payload={"action_id":"assist-grocery","status":"assigned","owner":"Floor lead","note":"Respond within five minutes"}
+  saved=self.client.post("/api/operations/actions",headers=self.auth,json=payload)
+  self.assertEqual(saved.status_code,200);self.assertTrue(saved.json()["audited"])
+  rows=self.client.get("/api/operations/actions",headers=self.auth).json()
+  self.assertTrue(any(row["action_id"]=="assist-grocery" and row["status"]=="assigned" for row in rows))
 
 if __name__=="__main__":unittest.main()

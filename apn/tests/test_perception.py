@@ -58,6 +58,17 @@ class PerceptionTests(unittest.TestCase):
         self.assertEqual(int(frame.sum()), 0)
         self.assertGreater(int(rendered.sum()), 0)
 
+    def test_privacy_overlay_masks_head_region(self):
+        frame = np.random.default_rng(7).integers(0, 255, (120, 120, 3), dtype=np.uint8)
+        observation = Observation(
+            camera_id="CAM-01", local_track_id="T-1", ts_source=0, store_ts=0,
+            frame_idx=0, bbox_px=(20, 10, 90, 110), foot_px=(55, 110), zone="Entrance",
+            detector_score=.9, embedding_ref="e.npy", crop_ref="c.jpg",
+            quality=Quality(blur=10, occlusion_est=0, size_px=7000),
+        )
+        rendered = PerceptionPipeline.render_overlay(frame, [observation], privacy=True)
+        self.assertFalse(np.array_equal(rendered[10:32, 20:90], frame[10:32, 20:90]))
+
 
 if __name__ == "__main__":
     unittest.main()
